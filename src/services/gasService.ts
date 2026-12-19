@@ -8,7 +8,6 @@ import {
     getCleanFuelDisplayTitle,
     getFuelColor,
     formatCurrency,
-    formatDate,
     FuelCanonicalId,
 } from '../utils/helpers';
 

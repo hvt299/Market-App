@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, RefreshControl, Image, ScrollView, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Info, AlertCircle, WifiOff } from 'lucide-react-native';
@@ -29,24 +29,39 @@ export default function ExchangeRateScreen({ route }: any) {
                 setSelectedBank(bank);
             }
         }
-    }, [route?.params?.activeBank]);
+    }, [route.params]);
 
+    const requestId = useRef<symbol | null>(null);
     const loadRates = useCallback(async (bank: typeof EXCHANGE_SOURCES[0]) => {
         setLoading(true);
         setIsMaintenance(false);
-        const res = await fetchBankExchangeRates(bank);
-        setRates(res.rates);
-        setLastUpdated(res.time);
-        setIsOffline(res.isOffline);
-        if (res.rates.length === 0 && !res.isOffline) {
+        const id = Symbol();
+        requestId.current = id;
+        try {
+            const res = await fetchBankExchangeRates(bank);
+            if (id !== requestId.current) return;
+            setRates(res.rates);
+            setLastUpdated(res.time);
+            setIsOffline(res.isOffline);
+            if (res.rates.length === 0 && !res.isOffline) {
+                setIsMaintenance(true);
+            }
+        } catch {
+            if (id !== requestId.current) return;
+            setRates([]);
             setIsMaintenance(true);
+            setLastUpdated('');
+        } finally {
+            if (id === requestId.current) {
+                setLoading(false);
+                setRefreshing(false);
+            }
         }
-        setLoading(false);
-        setRefreshing(false);
     }, []);
 
     useEffect(() => {
         loadRates(selectedBank);
+        return () => { requestId.current = null; };
     }, [selectedBank, loadRates]);
 
     const onRefresh = useCallback(() => {

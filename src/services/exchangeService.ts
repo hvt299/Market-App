@@ -68,7 +68,7 @@ export async function fetchBankExchangeRates(bank: typeof EXCHANGE_SOURCES[0]): 
     }
 
     try {
-        const response = await axios.get(bank.url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+        const response = await axios.get(bank.url, { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } });
         const data = response.data;
         const root = parse(data);
         const items: BankExchangeRateItem[] = [];

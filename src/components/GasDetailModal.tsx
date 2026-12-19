@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Modal, StyleSheet, TouchableOpacity, ActivityIndicator, FlatList } from 'react-native';
 import axios from 'axios';
 import { formatCurrency, formatDate, getPreviousDay, isFuelTitleMatch, getCleanFuelDisplayTitle } from '../utils/helpers';
-import { X, TrendingUp, TrendingDown } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { FONTS } from '../theme/typography';
 import { TrendBadge } from './common/TrendBadge';
@@ -17,20 +17,11 @@ interface GasDetailModalProps {
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export const GasDetailModal: React.FC<GasDetailModalProps> = ({ visible, onClose, gasItem, provider }) => {
-    const { colors, isDarkMode } = useTheme();
+    const { colors } = useTheme();
     const [historyData, setHistoryData] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        if (visible && gasItem) {
-            fetchHistory();
-        } else {
-            setHistoryData([]);
-            setLoading(true);
-        }
-    }, [visible, gasItem]);
-
-    const fetchHistory = async () => {
+    const fetchHistory = useCallback(async (signal: AbortSignal) => {
         setLoading(true);
         const history: any[] = [];
         const isPetrolimex = provider === 'Petrolimex';
@@ -60,7 +51,7 @@ export const GasDetailModal: React.FC<GasDetailModalProps> = ({ visible, onClose
 
                 const apiUrl = `https://giaxanghomnay.com/api/pvdate/${checkDate}`;
                 try {
-                    const response = await axios.get(apiUrl);
+                    const response = await axios.get(apiUrl, { signal, timeout: 8000 });
                     let foundItem = null;
 
                     if (Array.isArray(response.data)) {
@@ -75,7 +66,7 @@ export const GasDetailModal: React.FC<GasDetailModalProps> = ({ visible, onClose
                         const price1 = isPetrolimex ? foundItem.zone1_price : foundItem.price;
                         const price2 = isPetrolimex ? foundItem.zone2_price : 0;
 
-                        if (price1 !== lastPrice1) {
+                        if (price1 !== lastPrice1 || price2 !== lastPrice2) {
                             history.push({
                                 date: checkDate,
                                 price1: price1,
@@ -88,7 +79,8 @@ export const GasDetailModal: React.FC<GasDetailModalProps> = ({ visible, onClose
                         }
                     }
                 } catch (err: any) {
-                    if (err.response && err.response.status === 429) break;
+                    if (signal.aborted) return;
+                    if (!err.response || err.response.status === 429) break;
                 }
                 checkDate = getPreviousDay(checkDate);
                 attempts++;
@@ -101,14 +93,25 @@ export const GasDetailModal: React.FC<GasDetailModalProps> = ({ visible, onClose
                 current.change2 = current.price2 - prev.price2;
             }
 
-            setHistoryData(history.slice(0, 5));
+            if (!signal.aborted) setHistoryData(history.slice(0, 5));
 
         } catch (error) {
             console.error(error);
         } finally {
-            setLoading(false);
+            if (!signal.aborted) setLoading(false);
         }
-    };
+    }, [gasItem, provider]);
+
+    useEffect(() => {
+        if (!visible || !gasItem) {
+            setHistoryData([]);
+            setLoading(true);
+            return;
+        }
+        const controller = new AbortController();
+        void fetchHistory(controller.signal);
+        return () => controller.abort();
+    }, [visible, gasItem, fetchHistory]);
 
     const isPetrolimex = provider === 'Petrolimex';
 
@@ -175,7 +178,7 @@ export const GasDetailModal: React.FC<GasDetailModalProps> = ({ visible, onClose
                         ) : (
                             <FlatList
                                 data={historyData}
-                                keyExtractor={(item, index) => index.toString()}
+                                keyExtractor={(_, index) => index.toString()}
                                 renderItem={renderHistoryItem}
                                 contentContainerStyle={styles.listContent}
                                 ListHeaderComponent={

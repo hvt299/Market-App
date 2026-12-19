@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ScrollView, Animated, ActivityIndicator, RefreshControl, StatusBar } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../theme/ThemeContext';
@@ -15,7 +15,6 @@ import { fetchDashboardExchangeData, DashboardExchangeRate, formatVNRate } from 
 
 export default function DashboardScreen({ navigation }: any) {
     const { colors, isDarkMode } = useTheme();
-    const insets = useSafeAreaInsets();
 
     const todayStr = new Date().toLocaleDateString('vi-VN', {
         day: '2-digit', month: '2-digit', year: 'numeric'
@@ -108,7 +107,8 @@ export default function DashboardScreen({ navigation }: any) {
         const len = Math.max(1, currentList.length);
 
         const interval = setInterval(() => {
-            Animated.timing(fadeAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
+            Animated.timing(fadeAnim, { toValue: 0, duration: 250, useNativeDriver: true }).start(({ finished }) => {
+                if (!finished) return;
                 setMetalIndex(prev => (prev + 1) % len);
                 setExchangeStateIndex(prev => (prev + 1) % 3);
 
@@ -116,8 +116,12 @@ export default function DashboardScreen({ navigation }: any) {
             });
         }, 5500);
 
-        return () => clearInterval(interval);
-    }, [activeMetal, dashboardGold.length, dashboardSilver.length, fadeAnim]);
+        return () => {
+            clearInterval(interval);
+            fadeAnim.stopAnimation();
+            fadeAnim.setValue(1);
+        };
+    }, [activeMetal, dashboardGold, dashboardSilver, fadeAnim]);
 
     const handleToggleZone = () => {
         setIsZone1(prev => !prev);
@@ -140,93 +144,124 @@ export default function DashboardScreen({ navigation }: any) {
         else if (trend < 0) downCount++;
     });
 
-    // Stable Memoized Marquee Items (Full names, clearly indicating Zone / Brand / Bank)
+    // Stable Memoized Marquee Items (Complete, untruncated market feed)
     const marqueeItems = useMemo<MarqueeItem[]>(() => {
         const items: MarqueeItem[] = [];
 
-        // Fuels: Use full title and clearly specify zones
+        // 1. Fuels & LPG Gas (separate Gas cylinder labels from Zone 1 / Zone 2 fuels)
         if (gasList.length > 0) {
             gasList.forEach((fuel, idx) => {
-                items.push({
-                    id: `gas_${idx}_v1`,
-                    label: `${fuel.title} (Vùng 1)`,
-                    value: `${fuel.price1} đ`,
-                    changeText: fuel.trendValue1 !== 0 ? `${fuel.trendValue1 > 0 ? '+' : ''}${fuel.trendValue1} đ` : 'Vùng 1',
-                    isUp: fuel.trendValue1 > 0,
-                    isDown: fuel.trendValue1 < 0,
-                    category: 'gas',
-                    tickerTitle: fuel.isGas ? 'GAS' : (fuel.title.includes('Dầu') ? 'DẦU DO' : 'XĂNG'),
-                });
-
-                if (fuel.price2 && fuel.price2 !== fuel.price1 && idx < 2) {
+                if (fuel.isGas) {
+                    const regionName = fuel.title.replace(/^Gas\s*-\s*/i, '').trim();
                     items.push({
-                        id: `gas_${idx}_v2`,
-                        label: `${fuel.title} (Vùng 2)`,
-                        value: `${fuel.price2} đ`,
-                        changeText: fuel.trendValue2 !== 0 ? `${fuel.trendValue2 > 0 ? '+' : ''}${fuel.trendValue2} đ` : 'Vùng 2',
-                        isUp: fuel.trendValue2 > 0,
-                        isDown: fuel.trendValue2 < 0,
+                        id: `lpg_${idx}_12kg`,
+                        label: `Gas Petrolimex ${regionName} (Bình 12kg)`,
+                        value: `${fuel.price1} đ`,
+                        changeText: 'Bình 12kg',
                         category: 'gas',
-                        tickerTitle: fuel.isGas ? 'GAS' : (fuel.title.includes('Dầu') ? 'DẦU DO' : 'XĂNG'),
+                        tickerTitle: 'GAS PETROLIMEX',
                     });
+                    if (fuel.price2 && fuel.price2 !== '-') {
+                        items.push({
+                            id: `lpg_${idx}_48kg`,
+                            label: `Gas Petrolimex ${regionName} (Bình 48kg)`,
+                            value: `${fuel.price2} đ`,
+                            changeText: 'Bình 48kg',
+                            category: 'gas',
+                            tickerTitle: 'GAS PETROLIMEX',
+                        });
+                    }
+                } else {
+                    const fuelTag = fuel.title.includes('Dầu') ? 'DẦU DO' : 'XĂNG';
+                    items.push({
+                        id: `gas_${idx}_v1`,
+                        label: `${fuel.title} (Vùng 1)`,
+                        value: `${fuel.price1} đ`,
+                        changeText: fuel.trendValue1 !== 0 ? `${fuel.trendValue1 > 0 ? '+' : ''}${fuel.trendValue1} đ` : 'Vùng 1',
+                        isUp: fuel.trendValue1 > 0,
+                        isDown: fuel.trendValue1 < 0,
+                        category: 'gas',
+                        tickerTitle: fuelTag,
+                    });
+
+                    if (fuel.price2 && fuel.price2 !== fuel.price1) {
+                        items.push({
+                            id: `gas_${idx}_v2`,
+                            label: `${fuel.title} (Vùng 2)`,
+                            value: `${fuel.price2} đ`,
+                            changeText: fuel.trendValue2 !== 0 ? `${fuel.trendValue2 > 0 ? '+' : ''}${fuel.trendValue2} đ` : 'Vùng 2',
+                            isUp: fuel.trendValue2 > 0,
+                            isDown: fuel.trendValue2 < 0,
+                            category: 'gas',
+                            tickerTitle: fuelTag,
+                        });
+                    }
                 }
             });
         }
 
-        // Metals: SJC, DOJI, Phú Quý Silver
-        if (dashboardGold.length > 0) {
-            const sjc = dashboardGold[0];
-            items.push({
-                id: 'gold_sjc',
-                label: `${sjc.brand} 1L - 10L (Bán)`,
-                value: `${sjc.item1.sell} k`,
-                changeText: sjc.region || 'TP.HCM',
-                isUp: true,
-                category: 'gold',
-                tickerTitle: 'GIÁ VÀNG',
-            });
-        }
-
-        if (dashboardGold.length > 1) {
-            const doji = dashboardGold[1];
-            items.push({
-                id: 'gold_doji',
-                label: `${doji.brand} AVPL (Bán)`,
-                value: `${doji.item1.sell} k`,
-                changeText: doji.region || 'Hà Nội',
-                isUp: true,
-                category: 'gold',
-                tickerTitle: 'GIÁ VÀNG',
-            });
-        }
-
-        if (dashboardSilver.length > 0 && dashboardSilver[0].item1.sell !== '-') {
-            const pq = dashboardSilver[0];
-            items.push({
-                id: 'silver_pq',
-                label: `${pq.brand} 999 (1 Lượng)`,
-                value: `${pq.item1.sell} đ`,
-                changeText: 'Bán ra',
-                isUp: true,
-                category: 'silver',
-                tickerTitle: 'GIÁ BẠC',
-            });
-        }
-
-        // Foreign Exchange: USD, EUR, GBP, JPY
-        const currencies = ['USD', 'EUR', 'GBP', 'JPY'];
-        currencies.forEach((code) => {
-            const rate = exchangeRates.find((r) => r.code === code);
-            if (rate) {
+        // 2. Gold: All brands (SJC, DOJI, PNJ) - both Vàng miếng & Vàng nhẫn
+        dashboardGold.forEach((group) => {
+            if (group.item1 && group.item1.sell !== '-') {
                 items.push({
-                    id: `rate_${code}`,
-                    label: `${rate.code} / VND (Vietcombank)`,
-                    value: formatVNRate(rate.buyCash),
-                    changeText: 'Mua TM',
-                    category: 'currency',
-                    tickerTitle: `TỶ GIÁ ${code}`,
+                    id: `gold_${group.brandId}_1`,
+                    label: `${group.brand} ${group.item1.title} (${group.region})`,
+                    value: `Bán ${group.item1.sell} k`,
+                    changeText: group.item1.buy !== '-' ? `Mua ${group.item1.buy} k` : group.region,
+                    isUp: true,
+                    category: 'gold',
+                    tickerTitle: 'GIÁ VÀNG',
                 });
             }
+            if (group.item2 && group.item2.sell !== '-') {
+                items.push({
+                    id: `gold_${group.brandId}_2`,
+                    label: `${group.brand} ${group.item2.title} (${group.region})`,
+                    value: `Bán ${group.item2.sell} k`,
+                    changeText: group.item2.buy !== '-' ? `Mua ${group.item2.buy} k` : group.region,
+                    isUp: true,
+                    category: 'gold',
+                    tickerTitle: 'GIÁ VÀNG',
+                });
+            }
+        });
+
+        // 3. Silver: All Phú Quý Silver products (1 Lượng, 10 Lượng, 1 Kilo...)
+        dashboardSilver.forEach((group, gIdx) => {
+            if (group.item1 && group.item1.sell !== '-') {
+                items.push({
+                    id: `silver_${gIdx}_1`,
+                    label: `${group.brand} - ${group.item1.title}`,
+                    value: `Bán ${group.item1.sell} ${group.item1.unit}`,
+                    changeText: group.item1.buy !== '-' ? `Mua ${group.item1.buy}` : 'Bán ra',
+                    isUp: true,
+                    category: 'silver',
+                    tickerTitle: 'GIÁ BẠC',
+                });
+            }
+            if (group.item2 && group.item2.sell !== '-') {
+                items.push({
+                    id: `silver_${gIdx}_2`,
+                    label: `${group.brand} - ${group.item2.title}`,
+                    value: `Bán ${group.item2.sell} ${group.item2.unit}`,
+                    changeText: group.item2.buy !== '-' ? `Mua ${group.item2.buy}` : 'Bán ra',
+                    isUp: true,
+                    category: 'silver',
+                    tickerTitle: 'GIÁ BẠC',
+                });
+            }
+        });
+
+        // 4. Foreign Exchange: All available Vietcombank rates (up to 12 major currencies)
+        exchangeRates.slice(0, 12).forEach((rate) => {
+            items.push({
+                id: `rate_${rate.code}`,
+                label: `${rate.code}/VND (${rate.name}) - Vietcombank`,
+                value: `Mua ${formatVNRate(rate.buyCash)}`,
+                changeText: rate.sellCash && rate.sellCash !== '-' ? `Bán ${formatVNRate(rate.sellCash)}` : 'Mua TM',
+                category: 'currency',
+                tickerTitle: `TỶ GIÁ ${rate.code}`,
+            });
         });
 
         return items;
@@ -263,7 +298,7 @@ export default function DashboardScreen({ navigation }: any) {
                         onPressItem={(cat) => {
                             if (cat === 'gas') navigation.navigate('Gas');
                             else if (cat === 'silver') navigation.navigate('Gold', { activeBrand: 'bac-phu-quy' });
-                            else if (cat === 'gold') navigation.navigate('Gold', { activeBrand: activeMetal === 'silver' ? 'bac-phu-quy' : 'sjc' });
+                            else if (cat === 'gold') navigation.navigate('Gold', { activeBrand: 'sjc' });
                             else navigation.navigate('Exchange');
                         }}
                     />
