@@ -12,6 +12,16 @@
   </p>
 
   <p>
+    <a href="https://github.com/hvt299/Market-App/releases/latest"><img src="https://img.shields.io/github/v/release/hvt299/Market-App?color=blue&amp;logo=github" alt="Phiên bản mới nhất"></a>
+    <a href="https://github.com/hvt299/Market-App/releases"><img src="https://img.shields.io/github/downloads/hvt299/Market-App/total?color=success&amp;logo=android" alt="Tổng lượt tải trên GitHub"></a>
+  </p>
+
+  <p>
+    <strong><a href="https://github.com/hvt299/Market-App/releases/download/v1.0.0/Market-App-v1.0.0.apk">Tải APK cho Android (v1.0.0)</a></strong>
+    · <a href="https://github.com/hvt299/Market-App/releases/tag/v1.0.0">Xem ghi chú phát hành</a>
+  </p>
+
+  <p>
     <img src="https://img.shields.io/badge/Expo-v54.0.33-000000?logo=expo" alt="Expo">
     <img src="https://img.shields.io/badge/React_Native-0.81.5-61dafb?logo=react" alt="React Native">
     <img src="https://img.shields.io/badge/React-19.1.0-blue?logo=react" alt="React 19">
