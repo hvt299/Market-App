@@ -59,7 +59,7 @@ export async function fetchMetalDetailData(source: typeof METAL_SOURCES[0]): Pro
     }
 
     try {
-        const response = await axios.get(source.url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+        const response = await axios.get(source.url, { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } });
         const root = parse(response.data);
         const groupedData: MetalDetailGroup[] = [];
         const rows = root.querySelectorAll('tr');

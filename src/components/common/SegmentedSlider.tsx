@@ -34,7 +34,7 @@ export const SegmentedSlider: React.FC<SegmentedSliderProps> = ({
             toValue: selectedIndex,
             friction: 8,
             tension: 50,
-            useNativeDriver: false,
+            useNativeDriver: true,
         }).start();
     }, [selectedIndex, sliderAnim]);
 
@@ -128,18 +128,14 @@ const styles = StyleSheet.create({
     indicator: {
         position: 'absolute',
         borderRadius: 15,
-        elevation: 2,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.12,
-        shadowRadius: 3,
+        zIndex: 1,
     },
     tabButton: {
         flex: 1,
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
-        zIndex: 2,
+        zIndex: 10,
         paddingHorizontal: 6,
         gap: 6,
     },

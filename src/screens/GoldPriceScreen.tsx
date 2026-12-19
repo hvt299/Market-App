@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, RefreshControl, Image, ScrollView, StatusBar, LayoutAnimation } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Coins, Info, ChevronDown, ChevronUp, WifiOff } from 'lucide-react-native';
@@ -27,20 +27,34 @@ export default function GoldPriceScreen({ route }: any) {
                 setSelectedSource(source);
             }
         }
-    }, [route.params?.activeBrand]);
+    }, [route.params]);
 
+    const requestId = useRef<symbol | null>(null);
     const loadData = useCallback(async (source: typeof METAL_SOURCES[0]) => {
         setLoading(true);
-        const res = await fetchMetalDetailData(source);
-        setMarketData(res.data);
-        setLastUpdated(res.time);
-        setIsOffline(res.isOffline);
-        setLoading(false);
-        setRefreshing(false);
+        const id = Symbol();
+        requestId.current = id;
+        try {
+            const res = await fetchMetalDetailData(source);
+            if (id !== requestId.current) return;
+            setMarketData(res.data);
+            setLastUpdated(res.time);
+            setIsOffline(res.isOffline);
+        } catch {
+            if (id !== requestId.current) return;
+            setMarketData([]);
+            setLastUpdated('');
+        } finally {
+            if (id === requestId.current) {
+                setLoading(false);
+                setRefreshing(false);
+            }
+        }
     }, []);
 
     useEffect(() => {
         loadData(selectedSource);
+        return () => { requestId.current = null; };
     }, [selectedSource, loadData]);
 
     const onRefresh = useCallback(() => {

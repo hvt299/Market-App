@@ -17,8 +17,8 @@
   </p>
 
   <p>
-    <strong><a href="https://github.com/hvt299/Market-App/releases/download/v1.0.0/Market-App-v1.0.0.apk">Tải APK cho Android (v1.0.0)</a></strong>
-    · <a href="https://github.com/hvt299/Market-App/releases/tag/v1.0.0">Xem ghi chú phát hành</a>
+    <strong><a href="https://github.com/hvt299/Market-App/releases/latest">Tải APK mới nhất cho Android</a></strong>
+    · <a href="https://github.com/hvt299/Market-App/releases">Lịch sử phát hành</a>
   </p>
 
   <p>
@@ -111,11 +111,9 @@
 ### 2.1. Màn hình Tổng quan Thị trường (Dashboard)
 * **Cụm Header & Ticker Cố định (Sticky Top Cluster):**
   Cụm tiêu đề thị trường và băng chuyền Ticker được ghim cố định ở đầu màn hình trong `SafeAreaView`, nội dung các widget bên dưới cuộn mượt mà trượt xuống bên dưới header.
-* **Chyron Ticker Bất đối xứng (Asymmetric Cyber-Fintech Ticker):**
-  - Cụm tiêu đề đầu Ticker tự động xoay vòng tiêu đề và đổi màu sắc sống động: XĂNG DẦU 24H (Cam), GIÁ VÀNG BẠC (Hổ phách), TỶ GIÁ NGOẠI TỆ (Xanh lục), BIẾN ĐỘNG GIÁ (Đỏ thời sự), TIÊU ĐIỂM GIÁ (Indigo).
-  - Khối hình học bo góc chéo độc lạ (`borderTopLeftRadius: 13`, `borderBottomRightRadius: 13`), vạch nhấn màu công nghệ ở mép trái.
-  - Kích thước thẻ trượt đồng bộ độ cao 38px, độ rộng thẻ 375px đảm bảo hiển thị trọn vẹn 100% tên mặt hàng trên 1 dòng duy nhất mà không bị cắt chữ.
-  - Băng chuyền chuyển động liên tục không ngắt quãng (*Infinite Seamless Marquee Loop*).
+* **Băng giá trên màn hình Tổng quan**
+  - Các thẻ chạy từ phải sang trái theo từng nhóm. Nhãn bên trái đổi khi nhóm hiện tại chạy hết.
+  - Chạm vào nhãn hoặc thẻ giá để mở màn hình tương ứng.
 * **Nhịp thở Thị trường (Market Breadth Sentiment):** Thống kê số lượng mặt hàng tăng giá / giảm giá trong ngày giúp người dùng nắm bắt nhanh xu hướng thị trường.
 * **Tiêu điểm Xăng dầu & Gas Petrolimex:**
   - Nút gạt chọn Vùng 1 / Vùng 2 siêu gọn.
@@ -216,22 +214,19 @@
 
 ## 4. Nguồn Dữ liệu & Cơ chế Đồng bộ
 
-```
-[ Nguồn Trực Tuyến ]
- ├── Petrolimex Official API  ──> (Xăng dầu & Gas Vùng 1 / Vùng 2)
- ├── Giavang.org & Phú Quý   ──> (Vàng miếng SJC, DOJI & Bạc 999)
- └── Vietcombank XML & Baomoi ──> (Tỷ giá hối đoái ngân hàng)
-                │
-                ▼
-     [ Tầng Xử lý Dữ liệu ]
- ├── Parser & Canonical Mapper (Chuẩn hóa tên gọi & giá trị tiền tệ)
- ├── NetInfo Check (Kiểm tra kết nối Internet)
- └── AsyncStorage (Lưu đệm Offline Cache)
-                │
-                ▼
-     [ Giao diện Di động ]
- └── Cập nhật tức thời lên Dashboard, Danh mục & Băng chuyền Ticker
-```
+Ứng dụng lấy dữ liệu từ các API, tệp XML và bảng giá HTML dưới đây. Một số bảng giá được tổng hợp qua bên thứ ba.
+
+| Dữ liệu | Nguồn ứng dụng truy cập | Cách sử dụng |
+|---|---|---|
+| Xăng dầu và gas LPG | API Petrolimex trên `portals.petrolimex.com.vn/~apis/portals/cms.item/search` | Giá xăng dầu vùng 1 và 2, giá gas bình 12 kg và 48 kg theo khu vực |
+| Giá xăng dầu theo ngày | [GiaXangHomNay.com](https://giaxanghomnay.com/) · `/api/pvdate/{ngày}` | Tra cứu lịch sử và tính chênh lệch giá |
+| Vàng trong nước | [Giavang.org](https://giavang.org/trong-nuoc/sjc/) · bảng HTML theo thương hiệu | SJC, DOJI, PNJ, Bảo Tín Minh Châu, Bảo Tín Mạnh Hải, Phú Quý, Mi Hồng và Ngọc Thẩm |
+| Bạc | [Bảng giá Phú Quý](https://giabac.phuquygroup.vn/) | Đọc giá mua và bán từ HTML |
+| Tỷ giá Vietcombank | [Tệp XML của Vietcombank](https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx) | Tỷ giá trên màn Tổng quan và tab Vietcombank |
+| Tỷ giá Agribank | [Bảng tỷ giá Agribank](https://www.agribank.com.vn/vn/ty-gia) | Đọc trực tiếp từ HTML của ngân hàng |
+| Tỷ giá qua Báo Mới | [BIDV](https://baomoi.com/tien-ich-ty-gia-ngoai-te-bidv.epi), [HDBank](https://baomoi.com/tien-ich-ty-gia-ngoai-te-hdbank.epi), [TPBank](https://baomoi.com/tien-ich-ty-gia-ngoai-te-tpbank.epi), [NHNN](https://baomoi.com/tien-ich-ty-gia-ngoai-te-nhnn.epi) | Đọc các bảng HTML do Báo Mới tổng hợp |
+
+Màn Tổng quan lấy giá vàng SJC, DOJI và PNJ từ Giavang.org. Các thương hiệu còn lại có trong màn hình chi tiết. Giá có thể cập nhật chậm hoặc tạm thiếu khi nguồn thay đổi cấu trúc bảng.
 
 - **Chiến lược Offline-First:** Khi thiết bị mất sóng hoặc vào chế độ máy bay, ứng dụng tự động truy xuất bản lưu gần nhất trong `AsyncStorage`, đồng thời hiển thị huy hiệu thông báo trạng thái ngoại tuyến mà không gây treo ứng dụng.
 - **Kéo xuống để Làm mới (Pull-to-Refresh):** Mọi màn hình danh mục đều hỗ trợ vuốt kéo làm mới dữ liệu với độ trễ tối ưu hóa vị trí Spinner bên dưới thanh trạng thái.
