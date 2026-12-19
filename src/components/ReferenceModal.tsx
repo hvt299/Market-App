@@ -13,7 +13,7 @@ interface ReferenceModalProps {
 
 export const ReferenceModal: React.FC<ReferenceModalProps> = ({ visible, onClose }) => {
     const insets = useSafeAreaInsets();
-    const { colors, isDarkMode } = useTheme();
+    const { colors } = useTheme();
     const [activeTab, setActiveTab] = useState(0);
 
     const DefinitionItem = ({ title, desc }: { title: string, desc: string }) => (

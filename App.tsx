@@ -1,3 +1,4 @@
+import { UpdateProvider } from './src/components/common/UpdateProvider';
 import React from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -32,7 +33,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <AppNavigator />
+        <UpdateProvider>
+          <AppNavigator />
+        </UpdateProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, TouchableOpacity, Easing } from 'react-native';
-import { TrendingUp, TrendingDown, Minus, Flame, Droplet, Coins, DollarSign, Activity } from 'lucide-react-native';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { View, Text, StyleSheet, Animated, ScrollView, TouchableOpacity, Easing } from 'react-native';
+import { TrendingUp, TrendingDown, Minus, Flame, Droplet, Coins, DollarSign } from 'lucide-react-native';
 import { useTheme } from '../../theme/ThemeContext';
 import { FONTS } from '../../theme/typography';
 
@@ -20,307 +20,279 @@ interface MarketMarqueeProps {
     onPressItem: (category: 'gas' | 'gold' | 'silver' | 'currency') => void;
 }
 
-interface LeadTitleConfig {
-    category: 'gas' | 'gold' | 'silver' | 'currency';
-    title: string;
+interface TickerGroup {
+    key: string;
+    leadTitle: string;
+    shortTag: string;
     color: string;
-    icon: React.ComponentType<{ size: number; color: string; strokeWidth?: number }>;
+    category: 'gas' | 'gold' | 'silver' | 'currency';
+    items: MarqueeItem[];
 }
 
-const LEAD_TITLES: LeadTitleConfig[] = [
-    {
-        category: 'gas',
-        title: 'XĂNG DẦU 24H',
-        color: '#EA580C',
-        icon: Flame,
-    },
-    {
-        category: 'gold',
-        title: 'GIÁ VÀNG BẠC',
-        color: '#D97706',
-        icon: Coins,
-    },
-    {
-        category: 'currency',
-        title: 'TỶ GIÁ NGOẠI TỆ',
-        color: '#059669',
-        icon: DollarSign,
-    },
-    {
-        category: 'gas',
-        title: 'BIẾN ĐỘNG GIÁ',
-        color: '#DC2626',
-        icon: TrendingUp,
-    },
-    {
-        category: 'gold',
-        title: 'TIÊU ĐIỂM GIÁ',
-        color: '#4F46E5',
-        icon: Activity,
-    },
-];
-
-const CARD_WIDTH = 375;
+const TICKER_SPEED_PX_PER_SEC = 58;
 const CARD_GAP = 10;
-const ITEM_STEP = CARD_WIDTH + CARD_GAP;
+
+const getGroupMeta = (item: MarqueeItem): Omit<TickerGroup, 'items'> => {
+    const title = (item.tickerTitle || '').toUpperCase();
+    const labelLower = item.label.toLowerCase();
+
+    if (title.includes('DẦU') || labelLower.includes('dầu')) {
+        return {
+            key: 'oil',
+            leadTitle: 'DẦU DO',
+            shortTag: 'DẦU DO',
+            color: '#0284C7',
+            category: 'gas',
+        };
+    }
+
+    if (title.includes('GAS') || labelLower.includes('gas')) {
+        return {
+            key: 'lpg',
+            leadTitle: 'GAS PETROLIMEX',
+            shortTag: 'GAS',
+            color: '#EA580C',
+            category: 'gas',
+        };
+    }
+
+    if (item.category === 'gas' || title.includes('XĂNG')) {
+        return {
+            key: 'gas',
+            leadTitle: 'XĂNG DẦU',
+            shortTag: 'XĂNG',
+            color: '#EA580C',
+            category: 'gas',
+        };
+    }
+
+    if (item.category === 'silver' || title.includes('BẠC') || labelLower.includes('bạc')) {
+        return {
+            key: 'silver',
+            leadTitle: 'GIÁ BẠC',
+            shortTag: 'BẠC',
+            color: '#64748B',
+            category: 'silver',
+        };
+    }
+
+    if (item.category === 'gold' || title.includes('VÀNG')) {
+        return {
+            key: 'gold',
+            leadTitle: 'GIÁ VÀNG',
+            shortTag: 'VÀNG',
+            color: '#D97706',
+            category: 'gold',
+        };
+    }
+
+    return {
+        key: 'currency',
+        leadTitle: 'TỶ GIÁ VCB',
+        shortTag: 'VCB',
+        color: '#059669',
+        category: 'currency',
+    };
+};
+
+const renderLeadIcon = (key: string, size: number, color: string) => {
+    switch (key) {
+        case 'oil':
+            return <Droplet size={size} color={color} strokeWidth={2.5} />;
+        case 'lpg':
+        case 'gas':
+            return <Flame size={size} color={color} strokeWidth={2.5} />;
+        case 'silver':
+        case 'gold':
+            return <Coins size={size} color={color} strokeWidth={2.5} />;
+        default:
+            return <DollarSign size={size} color={color} strokeWidth={2.5} />;
+    }
+};
 
 export const MarketMarquee: React.FC<MarketMarqueeProps> = ({ items, onPressItem }) => {
     const { colors } = useTheme();
 
-    // 1. Dynamic Lead Title rotation state & animations
-    const [titleIndex, setTitleIndex] = useState(0);
-    const titleFade = useRef(new Animated.Value(1)).current;
-    const titleTranslateY = useRef(new Animated.Value(0)).current;
+    // Group items sequentially by ticker title so the title only changes when all items of that group finish scrolling
+    const groups = useMemo<TickerGroup[]>(() => {
+        if (!items || items.length === 0) return [];
+        const grouped: TickerGroup[] = [];
+        const map = new Map<string, TickerGroup>();
 
-    // 2. Marquee horizontal slide animation
-    const animatedX = useRef(new Animated.Value(0)).current;
-    const animRef = useRef<Animated.CompositeAnimation | null>(null);
-
-    const singleBlockWidth = items.length * ITEM_STEP;
-
-    // Cycle lead ticker title every 3.5 seconds with smooth native slide & fade
-    useEffect(() => {
-        const interval = setInterval(() => {
-            Animated.parallel([
-                Animated.timing(titleFade, {
-                    toValue: 0,
-                    duration: 220,
-                    easing: Easing.out(Easing.ease),
-                    useNativeDriver: true,
-                }),
-                Animated.timing(titleTranslateY, {
-                    toValue: -7,
-                    duration: 220,
-                    easing: Easing.out(Easing.ease),
-                    useNativeDriver: true,
-                }),
-            ]).start(() => {
-                setTitleIndex((prev) => (prev + 1) % LEAD_TITLES.length);
-                titleTranslateY.setValue(7);
-                Animated.parallel([
-                    Animated.timing(titleFade, {
-                        toValue: 1,
-                        duration: 240,
-                        easing: Easing.out(Easing.ease),
-                        useNativeDriver: true,
-                    }),
-                    Animated.timing(titleTranslateY, {
-                        toValue: 0,
-                        duration: 240,
-                        easing: Easing.out(Easing.ease),
-                        useNativeDriver: true,
-                    }),
-                ]).start();
-            });
-        }, 3400);
-
-        return () => clearInterval(interval);
-    }, [titleFade, titleTranslateY]);
-
-    // Continuous marquee ticker loop
-    useEffect(() => {
-        if (!items || items.length === 0 || singleBlockWidth <= 0) return;
-
-        if (animRef.current) {
-            animRef.current.stop();
-        }
-
-        animatedX.setValue(0);
-
-        // Broadcast news chyron speed (~36 px/s)
-        const duration = (singleBlockWidth / 36) * 1000;
-
-        animRef.current = Animated.loop(
-            Animated.timing(animatedX, {
-                toValue: -singleBlockWidth,
-                duration: duration,
-                easing: Easing.linear,
-                useNativeDriver: true,
-            })
-        );
-
-        animRef.current.start();
-
-        return () => {
-            if (animRef.current) {
-                animRef.current.stop();
+        items.forEach((item) => {
+            const meta = getGroupMeta(item);
+            let group = map.get(meta.key);
+            if (!group) {
+                group = { ...meta, items: [] };
+                map.set(meta.key, group);
+                grouped.push(group);
             }
+            group.items.push(item);
+        });
+
+        return grouped;
+    }, [items]);
+
+    const [groupIndex, setGroupIndex] = useState(0);
+    const [trackWidth, setTrackWidth] = useState(0);
+    const [measurement, setMeasurement] = useState({ key: '', width: 0 });
+    const currentGroup = groups[groupIndex % groups.length];
+    const key = currentGroup?.key;
+    const groupWidth = measurement.key === key ? measurement.width : 0;
+    const animatedX = useRef(new Animated.Value(0)).current;
+    const titleFade = useRef(new Animated.Value(1)).current;
+
+    // A refresh can add groups without triggering another layout of the active row.
+    // Keep its measurement and restart only when the actual geometry changes.
+    useEffect(() => {
+        if (!key || !trackWidth || !groupWidth) return;
+        let active = true;
+        animatedX.setValue(trackWidth);
+        titleFade.setValue(1);
+        const slide = Animated.timing(animatedX, {
+            toValue: -groupWidth,
+            duration: Math.round(1000 * (trackWidth + groupWidth) / TICKER_SPEED_PX_PER_SEC),
+            easing: Easing.linear,
+            isInteraction: false,
+            useNativeDriver: true,
+        });
+        const animation = groups.length === 1 ? Animated.loop(slide) : Animated.sequence([
+            slide,
+            Animated.timing(titleFade, {
+                toValue: 0, duration: 150, isInteraction: false, useNativeDriver: true,
+            }),
+        ]);
+        animation.start(({ finished }) => {
+            if (active && finished) setGroupIndex(i => (i + 1) % groups.length);
+        });
+        return () => {
+            active = false;
+            animation.stop();
+            titleFade.setValue(1);
         };
-    }, [singleBlockWidth, animatedX, items.length]);
+    }, [key, groups.length, trackWidth, groupWidth, animatedX, titleFade]);
 
-    if (!items || items.length === 0) return null;
-
-    const currentLead = LEAD_TITLES[titleIndex];
-    const LeadIcon = currentLead.icon;
-
-    const getMeta = (item: MarqueeItem) => {
-        const title = item.tickerTitle || '';
-
-        if (title.includes('DẦU') || item.label.includes('Dầu')) {
-            return {
-                shortTag: 'DẦU DO',
-                color: '#0284C7',
-                icon: <Droplet size={11} color="#0284C7" strokeWidth={2.5} />,
-            };
-        }
-
-        if (title.includes('GAS') || item.label.includes('Gas')) {
-            return {
-                shortTag: 'GAS',
-                color: '#EA580C',
-                icon: <Flame size={11} color="#EA580C" strokeWidth={2.5} />,
-            };
-        }
-
-        if (item.category === 'gas' || title.includes('XĂNG')) {
-            return {
-                shortTag: 'XĂNG',
-                color: '#EA580C',
-                icon: <Flame size={11} color="#EA580C" strokeWidth={2.5} />,
-            };
-        }
-
-        if (item.category === 'silver' || title.includes('BẠC') || item.label.includes('Bạc')) {
-            return {
-                shortTag: 'BẠC',
-                color: '#64748B',
-                icon: <Coins size={11} color="#64748B" strokeWidth={2.5} />,
-            };
-        }
-
-        if (item.category === 'gold' || title.includes('VÀNG')) {
-            return {
-                shortTag: 'VÀNG',
-                color: '#D97706',
-                icon: <Coins size={11} color="#D97706" strokeWidth={2.5} />,
-            };
-        }
-
-        // Currency default (extract currency code e.g. USD, EUR)
-        const code = title.replace('TỶ GIÁ ', '').trim() || 'VCB';
-        return {
-            shortTag: code,
-            color: '#059669',
-            icon: <DollarSign size={11} color="#059669" strokeWidth={2.5} />,
-        };
-    };
-
-    const renderItemCards = (prefix: string) => (
-        <View style={styles.blockRow}>
-            {items.map((item, index) => {
-                const meta = getMeta(item);
-                const trendColor = item.isUp
-                    ? colors.upColor
-                    : item.isDown
-                    ? colors.downColor
-                    : colors.textSecondary;
-
-                return (
-                    <TouchableOpacity
-                        key={`${prefix}-${item.id}-${index}`}
-                        onPress={() => onPressItem(item.category)}
-                        activeOpacity={0.78}
-                        style={[
-                            styles.tickerCard,
-                            {
-                                width: CARD_WIDTH,
-                                marginRight: CARD_GAP,
-                                borderColor: colors.border,
-                                backgroundColor: colors.surface,
-                                borderLeftColor: meta.color,
-                            },
-                        ]}
-                    >
-                        {/* 1. Category Tag matching asymmetric silhouette */}
-                        <View style={[styles.categoryTag, { backgroundColor: `${meta.color}18`, borderColor: `${meta.color}35` }]}>
-                            {meta.icon}
-                            <Text style={[styles.categoryLabel, { color: meta.color }]}>
-                                {meta.shortTag}
-                            </Text>
-                        </View>
-
-                        {/* 2. Full Commodity Label */}
-                        <Text
-                            style={[styles.itemLabel, { color: colors.textPrimary }]}
-                            numberOfLines={1}
-                        >
-                            {item.label}
-                        </Text>
-
-                        {/* 3. Divider dot */}
-                        <Text style={[styles.dotDivider, { color: colors.border }]}>•</Text>
-
-                        {/* 4. Live Value */}
-                        <Text style={[styles.itemValue, { color: colors.primary }]}>
-                            {item.value}
-                        </Text>
-
-                        {/* 5. Trend Badge */}
-                        {item.changeText && (
-                            <View style={[styles.trendPill, { backgroundColor: `${trendColor}18` }]}>
-                                {item.isUp ? (
-                                    <TrendingUp size={9.5} color={trendColor} strokeWidth={2.5} />
-                                ) : item.isDown ? (
-                                    <TrendingDown size={9.5} color={trendColor} strokeWidth={2.5} />
-                                ) : (
-                                    <Minus size={9.5} color={trendColor} strokeWidth={2.5} />
-                                )}
-                                <Text style={[styles.trendText, { color: trendColor }]}>
-                                    {item.changeText}
-                                </Text>
-                            </View>
-                        )}
-                    </TouchableOpacity>
-                );
-            })}
-        </View>
-    );
+    if (!currentGroup) return null;
 
     return (
         <View style={styles.wrapper}>
-            {/* Dynamic Asymmetric Broadcast Lead Badge (Substitutes static 'Thị trường 24h') */}
+            {/* Category-Synced Lead Title Badge */}
             <TouchableOpacity
                 activeOpacity={0.85}
-                onPress={() => onPressItem(currentLead.category)}
+                onPress={() => onPressItem(currentGroup.category)}
                 style={[
                     styles.leadBadge,
                     {
-                        backgroundColor: currentLead.color,
+                        backgroundColor: currentGroup.color,
                     },
                 ]}
             >
-                {/* Live pulsing dot */}
                 <View style={styles.liveDot} />
 
-                {/* Animated Rotating Lead Title & Icon */}
                 <Animated.View
                     style={[
                         styles.leadContent,
                         {
                             opacity: titleFade,
-                            transform: [{ translateY: titleTranslateY }],
                         },
                     ]}
                 >
-                    <LeadIcon size={12} color="#FFFFFF" strokeWidth={2.5} />
-                    <Text style={styles.leadTitleText}>
-                        {currentLead.title}
+                    {renderLeadIcon(currentGroup.key, 12, '#FFFFFF')}
+                    <Text style={styles.leadTitleText} numberOfLines={1}>
+                        {currentGroup.leadTitle}
                     </Text>
                 </Animated.View>
             </TouchableOpacity>
 
-            {/* Seamless Single-Line Ticker Tape with Matching Silhouette Cards */}
-            <View style={styles.marqueeTrack}>
+            {/* News Ticker Track: items scroll right-to-left trailing one another */}
+            <ScrollView
+                horizontal
+                scrollEnabled={false}
+                showsHorizontalScrollIndicator={false}
+                removeClippedSubviews={false}
+                style={styles.marqueeTrack}
+                onLayout={e => setTrackWidth(e.nativeEvent.layout.width)}
+            >
                 <Animated.View
+                    key={currentGroup.key}
+                    onLayout={e => setMeasurement({ key: currentGroup.key, width: e.nativeEvent.layout.width })}
                     style={[
                         styles.animatedContainer,
-                        { transform: [{ translateX: animatedX }] },
+                        {
+                            opacity: trackWidth > 0 && groupWidth > 0 ? 1 : 0,
+                            transform: [{ translateX: animatedX }],
+                        },
                     ]}
                 >
-                    {renderItemCards('block1')}
-                    {renderItemCards('block2')}
+                    {currentGroup.items.map((item, index) => {
+                        const meta = getGroupMeta(item);
+                        const currencyCode =
+                            meta.key === 'currency'
+                                ? (item.tickerTitle || '').replace('TỶ GIÁ', '').trim() || 'VCB'
+                                : meta.shortTag;
+
+                        const trendColor = item.isUp
+                            ? colors.upColor
+                            : item.isDown
+                            ? colors.downColor
+                            : colors.textSecondary;
+
+                        return (
+                            <TouchableOpacity
+                                key={`${item.id}-${index}`}
+                                onPress={() => onPressItem(item.category)}
+                                activeOpacity={0.78}
+                                style={[
+                                    styles.tickerCard,
+                                    {
+                                        marginRight: index === currentGroup.items.length - 1 ? 0 : CARD_GAP,
+                                        borderColor: colors.border,
+                                        backgroundColor: colors.surface,
+                                        borderLeftColor: meta.color,
+                                    },
+                                ]}
+                            >
+                                <View
+                                    style={[
+                                        styles.categoryTag,
+                                        { backgroundColor: `${meta.color}18`, borderColor: `${meta.color}35` },
+                                    ]}
+                                >
+                                    {renderLeadIcon(meta.key, 11, meta.color)}
+                                    <Text style={[styles.categoryLabel, { color: meta.color }]}>
+                                        {currencyCode}
+                                    </Text>
+                                </View>
+
+                                <Text style={[styles.itemLabel, { color: colors.textPrimary }]}>
+                                    {item.label}
+                                </Text>
+
+                                <Text style={[styles.dotDivider, { color: colors.border }]}>•</Text>
+
+                                <Text style={[styles.itemValue, { color: colors.primary }]}>
+                                    {item.value}
+                                </Text>
+
+                                {item.changeText && (
+                                    <View style={[styles.trendPill, { backgroundColor: `${trendColor}18` }]}>
+                                        {item.isUp ? (
+                                            <TrendingUp size={9.5} color={trendColor} strokeWidth={2.5} />
+                                        ) : item.isDown ? (
+                                            <TrendingDown size={9.5} color={trendColor} strokeWidth={2.5} />
+                                        ) : (
+                                            <Minus size={9.5} color={trendColor} strokeWidth={2.5} />
+                                        )}
+                                        <Text style={[styles.trendText, { color: trendColor }]}>
+                                            {item.changeText}
+                                        </Text>
+                                    </View>
+                                )}
+                            </TouchableOpacity>
+                        );
+                    })}
                 </Animated.View>
-            </View>
+            </ScrollView>
         </View>
     );
 };
@@ -333,9 +305,9 @@ const styles = StyleSheet.create({
         marginHorizontal: 16,
         marginBottom: 14,
     },
-    // Distinctive asymmetric cyber-fintech shape for the Lead Badge
     leadBadge: {
         height: 38,
+        minWidth: 112,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -375,23 +347,19 @@ const styles = StyleSheet.create({
     marqueeTrack: {
         flex: 1,
         height: 38,
-        justifyContent: 'center',
+        position: 'relative',
         overflow: 'hidden',
     },
     animatedContainer: {
+        flexShrink: 0,
         flexDirection: 'row',
         alignItems: 'center',
     },
-    blockRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    // Exact same height (38px) and matching distinctive asymmetric shape
     tickerCard: {
         height: 38,
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 10,
+        paddingHorizontal: 11,
         borderTopLeftRadius: 13,
         borderBottomRightRadius: 13,
         borderTopRightRadius: 3,
@@ -420,7 +388,6 @@ const styles = StyleSheet.create({
         fontFamily: FONTS.bold,
         fontSize: 11.5,
         marginLeft: 8,
-        flexShrink: 1,
     },
     dotDivider: {
         fontSize: 12,
@@ -448,4 +415,3 @@ const styles = StyleSheet.create({
         fontSize: 8.5,
     },
 });
-

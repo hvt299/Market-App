@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     View,
     Text,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, CalendarDays, ChevronDown, Droplet, Flame } from 'lucide-react-native';
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 import { BlurView } from 'expo-blur';
 import {
     getPreviousDay,
@@ -71,11 +71,7 @@ export default function GasDetailScreen({ route, navigation }: any) {
         };
     }, [historyData, displayLimit]);
 
-    useEffect(() => {
-        fetchTrueHistory();
-    }, []);
-
-    const fetchTrueHistory = async () => {
+    const fetchTrueHistory = useCallback(async (signal: AbortSignal) => {
         setLoading(true);
         const history: any[] = [];
 
@@ -101,10 +97,10 @@ export default function GasDetailScreen({ route, navigation }: any) {
         const MAX_HISTORY = 15;
         const MAX_ATTEMPTS = 180;
 
-        while (history.length < MAX_HISTORY && attempts < MAX_ATTEMPTS) {
+        while (!signal.aborted && history.length < MAX_HISTORY && attempts < MAX_ATTEMPTS) {
             let prevDate = getPreviousDay(searchDate);
             try {
-                const response = await axios.get(`https://giaxanghomnay.com/api/pvdate/${prevDate}`);
+                const response = await axios.get(`https://giaxanghomnay.com/api/pvdate/${prevDate}`, { signal, timeout: 8000 });
                 let prevData = isPetrolimex ? (response.data[0] || []) : (response.data[1] || []);
                 let prevItem = prevData.find((y: any) => isFuelTitleMatch(y.title, gasItem.title));
 
@@ -112,7 +108,7 @@ export default function GasDetailScreen({ route, navigation }: any) {
                     let p1 = isPetrolimex ? prevItem.zone1_price : prevItem.price;
                     let p2 = isPetrolimex ? prevItem.zone2_price : 0;
 
-                    if (p1 !== currentKnownPrice1) {
+                    if (p1 !== currentKnownPrice1 || p2 !== currentKnownPrice2) {
                         history.push({
                             date: effectiveDate,
                             zone1_price: currentKnownPrice1,
@@ -127,12 +123,16 @@ export default function GasDetailScreen({ route, navigation }: any) {
                         effectiveDate = prevDate;
                     }
                 }
-            } catch (error) { }
+            } catch (error) {
+                if (signal.aborted) return;
+                if (!isAxiosError(error) || error.response?.status !== 404) break;
+            }
             await new Promise(resolve => setTimeout(resolve, 80));
             searchDate = prevDate;
             attempts++;
         }
 
+        if (signal.aborted) return;
         if (history.length < MAX_HISTORY) {
             history.push({
                 date: effectiveDate,
@@ -145,7 +145,13 @@ export default function GasDetailScreen({ route, navigation }: any) {
 
         setHistoryData(history);
         setLoading(false);
-    };
+    }, [gasItem, isPetrolimex, isGas]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        void fetchTrueHistory(controller.signal);
+        return () => controller.abort();
+    }, [fetchTrueHistory]);
 
     const handleLoadMore = () => {
         if (displayLimit < 15) {

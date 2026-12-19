@@ -2,7 +2,7 @@
   "expo": {
     "name": "Market App",
     "slug": "MarketApp",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/logo-app.png",
     "userInterfaceStyle": "automatic",

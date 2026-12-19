@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Fuel, Coins, Banknote, Sparkles } from 'lucide-react-native';
+import { Fuel, Coins, Banknote } from 'lucide-react-native';
 import { useTheme } from '../../theme/ThemeContext';
 import { FONTS } from '../../theme/typography';
 

@@ -6,17 +6,21 @@ import {
     TouchableOpacity,
     ScrollView,
     StatusBar,
+    Platform,
     Alert,
     ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+    History,
+    Github,
     Moon,
     Sun,
     Globe,
     Info,
     ChevronRight,
+    ChevronDown,
     MonitorSmartphone,
     Database,
     RefreshCw,
@@ -26,8 +30,21 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { FONTS } from '../theme/typography';
 
+import { openPage, updatePrefix, useAppUpdate, version, versionLabel } from '../components/common/UpdateProvider';
+import { repo } from '../services/updateService';
+
+const marketSources = [
+    ['Xăng dầu và gas LPG', 'Petrolimex (portals.petrolimex.com.vn) cung cấp giá xăng dầu vùng 1, vùng 2 và gas bình 12 kg, 48 kg theo khu vực.'],
+    ['Lịch sử giá xăng dầu', 'GiaXangHomNay.com cung cấp dữ liệu theo ngày để tra cứu và tính mức thay đổi giá.'],
+    ['Vàng trong nước', 'Ứng dụng đọc bảng giá trên Giavang.org cho SJC, DOJI, PNJ, Bảo Tín Minh Châu, Bảo Tín Mạnh Hải, Phú Quý, Mi Hồng và Ngọc Thẩm.'],
+    ['Bạc Phú Quý', 'Bảng giá bạc do Phú Quý công bố tại giabac.phuquygroup.vn.'],
+    ['Tỷ giá trực tiếp', 'Vietcombank qua tệp XML trên portal.vietcombank.com.vn và Agribank qua bảng tỷ giá trên agribank.com.vn.'],
+    ['Tỷ giá qua Báo Mới', 'Ứng dụng đọc bảng tỷ giá BIDV, HDBank, TPBank và Ngân hàng Nhà nước (NHNN) trên baomoi.com.'],
+];
+
 export default function SettingsScreen() {
     const { isDarkMode, themeMode, setThemeMode, colors } = useTheme();
+    const { check, checking, available } = useAppUpdate();
     const [clearingCache, setClearingCache] = useState(false);
 
     const handleClearCache = () => {
@@ -42,9 +59,9 @@ export default function SettingsScreen() {
                     onPress: async () => {
                         try {
                             setClearingCache(true);
-                            // Clear all market cache keys except theme
+                            // Preserve theme and update preferences
                             const allKeys = await AsyncStorage.getAllKeys();
-                            const cacheKeys = allKeys.filter((k) => k !== 'app_theme_mode');
+                            const cacheKeys = allKeys.filter((k) => k !== 'app_theme_mode' && !k.startsWith(updatePrefix));
                             if (cacheKeys.length > 0) {
                                 await AsyncStorage.multiRemove(cacheKeys);
                             }
@@ -52,7 +69,7 @@ export default function SettingsScreen() {
                                 setClearingCache(false);
                                 Alert.alert('Thành công', 'Đã xóa bộ nhớ đệm ngoại tuyến thành công.');
                             }, 500);
-                        } catch (err) {
+                        } catch {
                             setClearingCache(false);
                             Alert.alert('Thông báo', 'Không thể xóa bộ nhớ đệm lúc này.');
                         }
@@ -62,18 +79,12 @@ export default function SettingsScreen() {
         );
     };
 
-    const handleShowSources = () => {
-        Alert.alert(
-            'Nguồn dữ liệu thị trường',
-            '• Xăng dầu & Khí đốt: Cổng thông tin Tập đoàn Xăng dầu Việt Nam (Petrolimex)\n\n• Giá vàng & bạc: SJC, DOJI, PNJ, Bạc Phú Quý 999, Bảo Tín Minh Châu\n\n• Tỷ giá ngoại tệ: Vietcombank, Agribank, BIDV, HDBank, TPBank và NHNN',
-            [{ text: 'Đã hiểu', style: 'default' }]
-        );
-    };
+    const [sourcesOpen, setSourcesOpen] = useState(false);
 
     const handleShowAbout = () => {
         Alert.alert(
             'Về ứng dụng Market App',
-            'Market App v1.0.0 (Build 2026.10)\n\nỨng dụng theo dõi giá cả thị trường Việt Nam thời gian thực: Xăng dầu Petrolimex, Giá vàng bạc & Tỷ giá ngoại tệ ngân hàng.\n\nPhát triển bởi Mr.T (hvt299)',
+            'Market App ' + versionLabel + '\n\nỨng dụng theo dõi giá cả thị trường Việt Nam thời gian thực: Xăng dầu Petrolimex, Giá vàng bạc & Tỷ giá ngoại tệ ngân hàng.\n\nPhát triển bởi Mr.T (hvt299)',
             [{ text: 'Đóng', style: 'default' }]
         );
     };
@@ -305,7 +316,9 @@ export default function SettingsScreen() {
                             {/* Nguồn dữ liệu */}
                             <TouchableOpacity
                                 style={styles.row}
-                                onPress={handleShowSources}
+                                onPress={() => setSourcesOpen(open => !open)}
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: sourcesOpen }}
                                 activeOpacity={0.7}
                             >
                                 <View style={styles.rowLeft}>
@@ -323,15 +336,55 @@ export default function SettingsScreen() {
                                 </View>
                                 <View style={styles.rowRight}>
                                     <Text style={[styles.rowSubText, { color: colors.textSecondary }]}>
-                                        Petrolimex, SJC...
+                                        {sourcesOpen ? 'Thu gọn' : 'Xem chi tiết'}
                                     </Text>
-                                    <ChevronRight size={18} color={colors.textTertiary} />
+                                    {sourcesOpen ? <ChevronDown size={18} color={colors.textTertiary} /> :
+                                        <ChevronRight size={18} color={colors.textTertiary} />}
                                 </View>
                             </TouchableOpacity>
+                            {sourcesOpen && (
+                                <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
+                                    {marketSources.map(([title, description]) => (
+                                        <View key={title}>
+                                            <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>{title}</Text>
+                                            <Text selectable style={[styles.sourceText, { color: colors.textSecondary }]}>{description}</Text>
+                                        </View>
+                                    ))}
+                                    <Text style={[styles.sourceText, { color: colors.textSecondary }]}>
+                                        Giá có thể cập nhật chậm. Khi ngoại tuyến, ứng dụng hiển thị dữ liệu đã lưu nếu có.
+                                    </Text>
+                                </View>
+                            )}
 
                             <View
                                 style={[styles.divider, { backgroundColor: colors.border, marginLeft: 56 }]}
                             />
+
+                            {[
+                                ...(Platform.OS === 'android' ? [
+                                    { title: 'Kiểm tra cập nhật', Icon: RefreshCw, action: check, update: true },
+                                ] : []),
+                                { title: 'Lịch sử cập nhật', Icon: History, action: () => openPage(repo + '/releases'), update: false },
+                                { title: 'GitHub', Icon: Github, action: () => openPage(repo), update: false },
+                            ].map(({ title, Icon, action, update }) => (
+                                <React.Fragment key={title}>
+                                    <TouchableOpacity style={styles.row} onPress={action} activeOpacity={0.7}
+                                        accessibilityRole="button" disabled={update && checking}>
+                                        <View style={styles.rowLeft}>
+                                            <View style={[styles.iconBox, { backgroundColor: colors.surfaceSubtle }]}>
+                                                <Icon size={18} color={colors.primary} strokeWidth={2.2} />
+                                            </View>
+                                            <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>{title}</Text>
+                                        </View>
+                                        <View style={styles.rowRight}>
+                                            {update && (checking ? <ActivityIndicator color={colors.primary} /> :
+                                                available && <Text style={[styles.rowSubText, { color: colors.primary }]}>Mới</Text>)}
+                                            <ChevronRight size={18} color={colors.textTertiary} />
+                                        </View>
+                                    </TouchableOpacity>
+                                    <View style={[styles.divider, { backgroundColor: colors.border, marginLeft: 56 }]} />
+                                </React.Fragment>
+                            ))}
 
                             {/* Về ứng dụng */}
                             <TouchableOpacity
@@ -354,7 +407,7 @@ export default function SettingsScreen() {
                                 </View>
                                 <View style={styles.rowRight}>
                                     <Text style={[styles.rowSubText, { color: colors.textSecondary }]}>
-                                        v1.0.0
+                                        {version ? 'v' + version : '—'}
                                     </Text>
                                     <ChevronRight size={18} color={colors.textTertiary} />
                                 </View>
@@ -365,7 +418,7 @@ export default function SettingsScreen() {
                     {/* Footer Info */}
                     <View style={styles.footer}>
                         <Text style={[styles.footerText, { color: colors.textTertiary }]}>
-                            Market App • Phiên bản 1.0.0 (Build 2026.10)
+                            Market App • {versionLabel}
                         </Text>
                         <Text style={[styles.footerSubText, { color: colors.textTertiary }]}>
                             Phát triển bởi Mr.T (hvt299)
@@ -378,6 +431,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+    sourceText: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 21, marginTop: 4 },
     container: {
         flex: 1,
     },
